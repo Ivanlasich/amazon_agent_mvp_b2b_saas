@@ -1,0 +1,168 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug KWIPCA demo",
+      "type": "python",
+      "request": "launch",
+      "module": "amazon_agent.demo_kwipca",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
+      "name": "Debug unittest pipeline",
+      "type": "python",
+      "request": "launch",
+      "module": "unittest",
+      "args": [
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
+      "name": "Debug live Apify smoke test",
+      "type": "python",
+      "request": "launch",
+      "module": "unittest",
+      "args": [
+        "tests.test_kwipca_pipeline.ApifyIntegrationTest"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local",
+      "env": {
+        "RUN_APIFY_TESTS": "1"
+      }
+    },
+    {
+      "name": "Debug real Apify comparison",
+      "type": "python",
+      "request": "launch",
+      "module": "amazon_agent.run_real_comparison",
+      "args": [
+        "${input:ownAsin}",
+        "${input:competitorAsin}",
+        "--marketplace",
+        "US",
+        "--max-reviews",
+        "20",
+        "--cache-reviews",
+        "--extractor",
+        "fake",
+        "--output-json",
+        "real_comparison_report.json"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
+      "name": "Debug real Unwrangle comparison",
+      "type": "python",
+      "request": "launch",
+      "module": "amazon_agent.run_real_comparison",
+      "args": [
+        "${input:ownAsin}",
+        "${input:competitorAsin}",
+        "--marketplace",
+        "US",
+        "--review-source",
+        "unwrangle",
+        "--max-reviews",
+        "0",
+        "--amazon-cookies-file",
+        "${input:amazonCookiesFile}",
+        "--cache-reviews",
+        "--extractor",
+        "fake",
+        "--output-json",
+        "real_unwrangle_comparison_report.json"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
+      "name": "Debug smart competitor search",
+      "type": "python",
+      "request": "launch",
+      "module": "amazon_agent.run_find_competitors",
+      "args": [
+        "${input:seedAsin}",
+        "--marketplace",
+        "US",
+        "--top-n",
+        "8",
+        "--min-reviews",
+        "100",
+        "--output-json",
+        "competitor_search_report.json"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
+      "name": "Debug LLM competitor search",
+      "type": "python",
+      "request": "launch",
+      "module": "amazon_agent.run_find_competitors",
+      "args": [
+        "${input:seedAsin}",
+        "--marketplace",
+        "US",
+        "--top-n",
+        "8",
+        "--min-reviews",
+        "100",
+        "--query-generator",
+        "llm",
+        "--competitor-judge",
+        "llm",
+        "--output-json",
+        "competitor_search_report.json"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "seedAsin",
+      "type": "promptString",
+      "description": "Seed product ASIN",
+      "default": "B09HH8T8XD"
+    },
+    {
+      "id": "ownAsin",
+      "type": "promptString",
+      "description": "Own product ASIN",
+      "default": "B0GSR8Y38M"
+    },
+    {
+      "id": "competitorAsin",
+      "type": "promptString",
+      "description": "Competitor ASIN"
+    },
+    {
+      "id": "amazonCookiesFile",
+      "type": "promptString",
+      "description": "Amazon cookies JSON file, raw Cookie header, or copy-as-cURL file",
+      "default": "${workspaceFolder}/.secrets/amazon_cookie_header.txt"
+    }
+  ]
+}
