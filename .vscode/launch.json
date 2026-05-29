@@ -67,6 +67,57 @@
       "envFile": "${workspaceFolder}/.env.local"
     },
     {
+      "name": "Debug real Woot comparison (cached, fast)",
+      "type": "python",
+      "request": "launch",
+      "module": "amazon_agent.run_real_comparison",
+      "args": [
+        "${input:ownAsin}",
+        "${input:competitorAsin}",
+        "--marketplace",
+        "US",
+        "--review-source",
+        "woot",
+        "--max-reviews",
+        "0",
+        "--cache-reviews",
+        "--extractor",
+        "fake",
+        "--output-json",
+        ".cache/amazon_agent/runs/debug_woot_fake_report.json"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
+      "name": "Debug real Woot comparison (cached, PyABSA)",
+      "type": "python",
+      "request": "launch",
+      "python": "${workspaceFolder}/.venv310/bin/python",
+      "module": "amazon_agent.run_real_comparison",
+      "args": [
+        "${input:ownAsin}",
+        "${input:competitorAsin}",
+        "--marketplace",
+        "US",
+        "--review-source",
+        "woot",
+        "--max-reviews",
+        "0",
+        "--cache-reviews",
+        "--extractor",
+        "pyabsa",
+        "--output-json",
+        ".cache/amazon_agent/runs/debug_woot_pyabsa_report.json"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
       "name": "Debug real Unwrangle comparison",
       "type": "python",
       "request": "launch",
@@ -151,12 +202,13 @@
       "id": "ownAsin",
       "type": "promptString",
       "description": "Own product ASIN",
-      "default": "B0GSR8Y38M"
+      "default": "B09HH8T8XD"
     },
     {
       "id": "competitorAsin",
       "type": "promptString",
-      "description": "Competitor ASIN"
+      "description": "Competitor ASIN",
+      "default": "B0CSZCWVYN"
     },
     {
       "id": "amazonCookiesFile",
