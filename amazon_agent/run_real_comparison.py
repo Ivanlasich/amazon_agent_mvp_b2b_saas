@@ -32,6 +32,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Extraction backend. Use 'pyabsa' after installing PyABSA. Default: fake.",
     )
     parser.add_argument(
+        "--normalization",
+        choices=["static", "llm"],
+        default="static",
+        help="Aspect normalization backend. Use 'llm' to generate a category-specific schema. Default: static.",
+    )
+    parser.add_argument(
+        "--llm-model",
+        default="",
+        help="Optional VK LLM model for --normalization llm. Defaults to LLM_PROXY_MODEL or deepseek-chat.",
+    )
+    parser.add_argument(
+        "--product-context",
+        default="",
+        help="Optional product/category context to guide LLM aspect schema generation.",
+    )
+    parser.add_argument(
         "--review-actor-id",
         default=DEFAULT_REVIEW_ACTOR_ID,
         help=f"Apify actor for review ingestion. Default: {DEFAULT_REVIEW_ACTOR_ID}.",
@@ -83,13 +99,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    progress = ProgressLogger(total_stages=11, enabled=not args.quiet_progress)
+    progress = ProgressLogger(total_stages=12 if args.normalization == "llm" else 11, enabled=not args.quiet_progress)
     progress.stage(
         "Run setup",
         f"extractor={args.extractor}, marketplace={args.marketplace}, source={args.review_source}, "
-        f"{_review_source_label(args)}",
+        f"normalization={args.normalization}, {_review_source_label(args)}",
     )
     extractor = _build_extractor(args.extractor)
+    aspect_schema_generator = _build_aspect_schema_generator(args)
     review_provider = _build_review_provider(args, progress)
 
     print(
@@ -106,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
         marketplace=args.marketplace,
         max_reviews_per_product=args.max_reviews,
         extractor=extractor,
+        aspect_schema_generator=aspect_schema_generator,
+        product_context=args.product_context,
         review_provider=review_provider,
         use_pyabsa=args.extractor == "pyabsa",
         progress=progress,
@@ -141,6 +160,16 @@ def _build_extractor(name: str):
         )
         return FakeExtractor()
     return PyABSAExtractor()
+
+
+def _build_aspect_schema_generator(args):
+    if args.normalization != "llm":
+        return None
+    from .aspect_schema import LLMAspectSchemaGenerator
+    from .llm_client import VKLLMClient
+
+    client = VKLLMClient(model=args.llm_model or None, timeout_seconds=60)
+    return LLMAspectSchemaGenerator(client)
 
 
 def _build_review_provider(args, progress):

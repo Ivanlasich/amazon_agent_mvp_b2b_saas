@@ -112,6 +112,7 @@ class ProductComparisonReport:
     competitor_comparison: Dict[str, CompetitorComparison]
     kwipca_results: List[KWIPCAResult]
     markdown_report: str
+    aspect_schema: Optional[Dict] = None
 
 
 @dataclass(frozen=True)

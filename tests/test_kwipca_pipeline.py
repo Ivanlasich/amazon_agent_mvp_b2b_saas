@@ -14,9 +14,10 @@ from amazon_agent.apify_client import (
     _load_amazon_cookies,
     _review_from_apify_item,
 )
+from amazon_agent.aspect_schema import LLMAspectSchemaGenerator, normalize_with_schema
 from amazon_agent.demo_kwipca import COMPETITOR_ASIN, OWN_ASIN, build_demo_reviews
 from amazon_agent.extractors import FakeExtractor
-from amazon_agent.models import Review
+from amazon_agent.models import RawAspectSignal, Review
 from amazon_agent.review_cache import CachedReviewProvider
 from amazon_agent.unwrangle_client import (
     UnwrangleReviewProvider,
@@ -343,6 +344,118 @@ class CompareFromAsinsTest(unittest.TestCase):
         self.assertEqual(report.competitor_asin, COMPETITOR_ASIN)
         decisions = {result.normalized_aspect: result.decision for result in report.kwipca_results}
         self.assertEqual(decisions["packaging"], "fix_first")
+
+
+class LLMAspectSchemaTest(unittest.TestCase):
+    def test_schema_context_rules_disambiguate_same_raw_aspect(self):
+        schema = {
+            "aspects": [
+                {
+                    "id": "whitening_effectiveness",
+                    "label": "Whitening effectiveness",
+                    "keywords": ["whiten", "whitening", "stain"],
+                    "topics": [{"id": "no_visible_whitening", "keywords": ["does not whiten", "no difference"]}],
+                },
+                {
+                    "id": "sensitivity_gum_comfort",
+                    "label": "Sensitivity and gum comfort",
+                    "keywords": ["sensitive", "sensitivity", "gum"],
+                    "topics": [{"id": "tooth_sensitivity", "keywords": ["sensitive", "sensitivity"]}],
+                },
+            ],
+            "raw_aspect_mappings": {
+                "teeth": {
+                    "default_aspect": "whitening_effectiveness",
+                    "context_rules": [
+                        {
+                            "when_keywords": ["sensitive", "sensitivity", "gums"],
+                            "aspect": "sensitivity_gum_comfort",
+                        }
+                    ],
+                }
+            },
+        }
+
+        whitening = normalize_with_schema(
+            RawAspectSignal("R1", "A", "It does not whiten teeth", "teeth", "negative"),
+            schema,
+        )
+        sensitivity = normalize_with_schema(
+            RawAspectSignal("R2", "A", "Made my teeth very sensitive", "teeth", "negative"),
+            schema,
+        )
+
+        self.assertEqual(whitening, ("whitening_effectiveness", "no_visible_whitening"))
+        self.assertEqual(sensitivity, ("sensitivity_gum_comfort", "tooth_sensitivity"))
+
+    def test_compare_pipeline_can_generate_llm_schema(self):
+        own_reviews = [
+            Review("R1", "OWN", 1, "It does not whiten teeth."),
+            Review("R2", "OWN", 2, "Made my teeth very sensitive."),
+        ]
+        competitor_reviews = [Review("C1", "COMP", 5, "Leaves teeth clean.")]
+
+        class StaticExtractor:
+            def extract(self, reviews):
+                return [
+                    RawAspectSignal("R1", "OWN", "It does not whiten teeth", "teeth", "negative"),
+                    RawAspectSignal("R2", "OWN", "Made my teeth very sensitive", "teeth", "negative"),
+                    RawAspectSignal("C1", "COMP", "Leaves teeth clean", "teeth", "positive"),
+                ]
+
+        class FakeClient:
+            model = "fake-llm"
+
+            def complete_json(self, messages, max_tokens=500, temperature=0.0):
+                return {
+                    "category": "oral_care",
+                    "aspects": [
+                        {
+                            "id": "whitening_effectiveness",
+                            "label": "Whitening effectiveness",
+                            "description": "Visible whitening results.",
+                            "keywords": ["whiten", "whitening"],
+                            "topics": [{"id": "no_visible_whitening", "keywords": ["does not whiten"]}],
+                        },
+                        {
+                            "id": "sensitivity_gum_comfort",
+                            "label": "Sensitivity and gum comfort",
+                            "description": "Sensitivity and oral comfort.",
+                            "keywords": ["sensitive", "sensitivity"],
+                            "topics": [{"id": "tooth_sensitivity", "keywords": ["sensitive"]}],
+                        },
+                        {
+                            "id": "cleanliness_freshness",
+                            "label": "Cleanliness and freshness",
+                            "description": "Clean feel.",
+                            "keywords": ["clean"],
+                            "topics": [{"id": "clean_feel", "keywords": ["clean"]}],
+                        },
+                    ],
+                    "raw_aspect_mappings": [
+                        {
+                            "raw_aspect": "teeth",
+                            "default_aspect": "whitening_effectiveness",
+                            "context_rules": [
+                                {"when_keywords": ["sensitive", "sensitivity"], "aspect": "sensitivity_gum_comfort"},
+                                {"when_keywords": ["clean"], "aspect": "cleanliness_freshness"},
+                            ],
+                        }
+                    ],
+                }
+
+        report = compare_products_from_reviews(
+            own_reviews,
+            competitor_reviews,
+            extractor=StaticExtractor(),
+            aspect_schema_generator=LLMAspectSchemaGenerator(FakeClient()),
+        )
+
+        mapped = {(signal.review_id, signal.normalized_aspect, signal.topic) for signal in report.normalized_signals}
+        self.assertIn(("R1", "whitening_effectiveness", "no_visible_whitening"), mapped)
+        self.assertIn(("R2", "sensitivity_gum_comfort", "tooth_sensitivity"), mapped)
+        self.assertIn(("C1", "cleanliness_freshness", "clean_feel"), mapped)
+        self.assertEqual(report.aspect_schema["category"], "oral_care")
 
 
 class WootReviewProviderTest(unittest.TestCase):

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from statistics import mean
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Protocol, Tuple
 
 from .extractors import AspectExtractor, FakeExtractor
 from .models import (
@@ -21,10 +21,26 @@ from .normalization import normalize_signals
 SENTIMENT_PRIORITY = {"negative": 3, "positive": 2, "mixed": 1, "neutral": 0}
 
 
+class AspectSchemaGenerator(Protocol):
+    model_name: str
+
+    def generate(
+        self,
+        raw_signals,
+        reviews,
+        own_asin: str,
+        competitor_asin: str,
+        product_context: str = "",
+    ) -> Dict:
+        ...
+
+
 def compare_products_from_reviews(
     own_reviews: Iterable[Review],
     competitor_reviews: Iterable[Review],
     extractor: Optional[AspectExtractor] = None,
+    aspect_schema_generator: Optional[AspectSchemaGenerator] = None,
+    product_context: str = "",
     own_asin: Optional[str] = None,
     competitor_asin: Optional[str] = None,
     progress=None,
@@ -44,9 +60,26 @@ def compare_products_from_reviews(
     if progress:
         progress.info(f"Extracted {len(raw_signals)} raw aspect-sentiment signals.")
 
+    aspect_schema = None
+    if aspect_schema_generator is not None:
+        if progress:
+            progress.stage("LLM aspect schema generation", "taxonomy from aggregated raw aspects")
+        aspect_schema = aspect_schema_generator.generate(
+            raw_signals=raw_signals,
+            reviews=reviews,
+            own_asin=own_asin,
+            competitor_asin=competitor_asin,
+            product_context=product_context,
+        )
+        if progress:
+            progress.info(
+                f"Generated dynamic aspect schema: category={aspect_schema.get('category')}, "
+                f"aspects={len(aspect_schema.get('aspects', []))}, model={aspect_schema.get('model', '')}."
+            )
+
     if progress:
         progress.stage("Aspect normalization", f"{len(raw_signals)} raw signals")
-    normalized = normalize_signals(raw_signals, reviews)
+    normalized = normalize_signals(raw_signals, reviews, aspect_schema=aspect_schema)
     if progress:
         progress.info(f"Normalized into {len(normalized)} aspect signals.")
 
@@ -108,6 +141,7 @@ def compare_products_from_reviews(
         competitor_comparison=competitor_comparison,
         kwipca_results=kwipca_results,
         markdown_report=markdown,
+        aspect_schema=aspect_schema,
     )
 
 
@@ -117,6 +151,8 @@ def compare_products_from_asins(
     marketplace: str = "US",
     max_reviews_per_product: int = 100,
     extractor: Optional[AspectExtractor] = None,
+    aspect_schema_generator: Optional[AspectSchemaGenerator] = None,
+    product_context: str = "",
     review_provider=None,
     use_pyabsa: bool = True,
     progress=None,
@@ -159,6 +195,8 @@ def compare_products_from_asins(
         own_reviews=own_reviews,
         competitor_reviews=competitor_reviews,
         extractor=extractor,
+        aspect_schema_generator=aspect_schema_generator,
+        product_context=product_context,
         own_asin=own_asin,
         competitor_asin=competitor_asin,
         progress=progress,

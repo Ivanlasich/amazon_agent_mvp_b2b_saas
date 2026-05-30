@@ -118,6 +118,38 @@
       "envFile": "${workspaceFolder}/.env.local"
     },
     {
+      "name": "Debug real Woot comparison (cached, PyABSA, LLM normalization)",
+      "type": "python",
+      "request": "launch",
+      "python": "${workspaceFolder}/.venv310/bin/python",
+      "module": "amazon_agent.run_real_comparison",
+      "args": [
+        "${input:ownAsin}",
+        "${input:competitorAsin}",
+        "--marketplace",
+        "US",
+        "--review-source",
+        "woot",
+        "--max-reviews",
+        "0",
+        "--cache-reviews",
+        "--extractor",
+        "pyabsa",
+        "--normalization",
+        "llm",
+        "--llm-model",
+        "deepseek-chat",
+        "--product-context",
+        "${input:productContext}",
+        "--output-json",
+        ".cache/amazon_agent/runs/debug_woot_pyabsa_llm_report.json"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "envFile": "${workspaceFolder}/.env.local"
+    },
+    {
       "name": "Debug real Unwrangle comparison",
       "type": "python",
       "request": "launch",
@@ -215,6 +247,12 @@
       "type": "promptString",
       "description": "Amazon cookies JSON file, raw Cookie header, or copy-as-cURL file",
       "default": "${workspaceFolder}/.secrets/amazon_cookie_header.txt"
+    },
+    {
+      "id": "productContext",
+      "type": "promptString",
+      "description": "Product/category context for LLM normalization",
+      "default": "Teeth whitening and remineralizing tooth powder oral care products"
     }
   ]
 }

@@ -39,6 +39,7 @@ Optional local secrets go into `.env.local`:
 ```bash
 APIFY_TOKEN=...
 UNWRANGLE_API_KEY=...
+LLM_PROXY_API_KEY=...
 ```
 
 ## Run The Demo
@@ -60,6 +61,24 @@ This uses Woot review ingestion, caches fetched reviews, and runs PyABSA on CPU:
   --cache-reviews \
   --extractor pyabsa \
   --output-json .cache/amazon_agent/runs/comparison.json
+```
+
+To replace the static category rules with an LLM-generated aspect schema, add `--normalization llm`.
+The LLM is called once after PyABSA extraction to build a category taxonomy and raw-aspect mapping; the rest of
+the pipeline stays deterministic.
+
+```bash
+.venv310/bin/python -m amazon_agent.run_real_comparison \
+  B09HH8T8XD \
+  B0CSZCWVYN \
+  --review-source woot \
+  --max-reviews 0 \
+  --cache-reviews \
+  --extractor pyabsa \
+  --normalization llm \
+  --llm-model deepseek-chat \
+  --product-context "Teeth whitening and remineralizing tooth powder oral care products" \
+  --output-json .cache/amazon_agent/runs/comparison_llm_normalized.json
 ```
 
 For a fast smoke run without PyABSA:

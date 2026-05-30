@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import re
-from typing import Iterable, List
+from typing import Dict, Iterable, List, Optional
 
 from .models import NormalizedSignal, RawAspectSignal, Review
+from .aspect_schema import normalize_with_schema
 
 
 ASPECT_KEYWORDS = {
@@ -369,12 +370,20 @@ def topic_for(normalized_aspect: str, evidence: str, sentence: str = "") -> str:
     return "other_feedback"
 
 
-def normalize_signals(raw_signals: Iterable[RawAspectSignal], reviews: Iterable[Review]) -> List[NormalizedSignal]:
+def normalize_signals(
+    raw_signals: Iterable[RawAspectSignal],
+    reviews: Iterable[Review],
+    aspect_schema: Optional[Dict] = None,
+) -> List[NormalizedSignal]:
     rating_by_key = {(review.asin, review.id): review.rating for review in reviews}
     normalized: List[NormalizedSignal] = []
     for signal in raw_signals:
         evidence = signal.evidence or signal.aspect_term
-        aspect = normalize_aspect(signal.aspect_term, evidence, signal.sentence)
+        if aspect_schema:
+            aspect, topic = normalize_with_schema(signal, aspect_schema)
+        else:
+            aspect = normalize_aspect(signal.aspect_term, evidence, signal.sentence)
+            topic = topic_for(aspect, evidence, signal.sentence)
         normalized.append(
             NormalizedSignal(
                 review_id=signal.review_id,
@@ -383,7 +392,7 @@ def normalize_signals(raw_signals: Iterable[RawAspectSignal], reviews: Iterable[
                 sentence=signal.sentence,
                 raw_aspect_term=signal.aspect_term,
                 normalized_aspect=aspect,
-                topic=topic_for(aspect, evidence, signal.sentence),
+                topic=topic,
                 sentiment=normalize_sentiment(signal.sentiment),
                 confidence=signal.confidence,
                 evidence=evidence,

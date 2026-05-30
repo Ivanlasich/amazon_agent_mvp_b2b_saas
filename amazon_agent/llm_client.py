@@ -25,6 +25,7 @@ class VKLLMClient:
         model: Optional[str] = None,
         env_path: str = ".env.local",
         timeout_seconds: int = 30,
+        bypass_proxy: bool = True,
     ) -> None:
         self.api_key = (
             api_key
@@ -48,6 +49,7 @@ class VKLLMClient:
             or DEFAULT_VK_LLM_MODEL
         )
         self.timeout_seconds = timeout_seconds
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if bypass_proxy else urllib.request
 
     def complete_json(
         self,
@@ -78,7 +80,7 @@ class VKLLMClient:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+            with self.opener.open(request, timeout=self.timeout_seconds) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
