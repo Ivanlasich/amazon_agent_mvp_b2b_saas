@@ -18,6 +18,7 @@ from amazon_agent.aspect_schema import LLMAspectSchemaGenerator, normalize_with_
 from amazon_agent.demo_kwipca import COMPETITOR_ASIN, OWN_ASIN, build_demo_reviews
 from amazon_agent.extractors import FakeExtractor
 from amazon_agent.models import RawAspectSignal, Review
+from amazon_agent.normalization import split_sentences
 from amazon_agent.review_cache import CachedReviewProvider
 from amazon_agent.unwrangle_client import (
     UnwrangleReviewProvider,
@@ -78,6 +79,32 @@ class KWIPCAPipelineTest(unittest.TestCase):
         self.assertEqual(decisions["convenience"], "maintain_or_promote")
         self.assertEqual(decisions["dosage"], "competitor_weakness")
         self.assertIn("packaging", self.report.markdown_report)
+
+
+class SentenceSplitTest(unittest.TestCase):
+    def test_split_sentences_keeps_coordinated_aspect_phrases(self):
+        self.assertEqual(
+            split_sentences("The flavor and texture are great. Safe and effective for daily use."),
+            ["The flavor and texture are great", "Safe and effective for daily use"],
+        )
+
+    def test_split_sentences_splits_contrast_clauses(self):
+        self.assertEqual(
+            split_sentences("Flavor is great but the jar leaks and the lid is messy."),
+            ["Flavor is great", "the jar leaks", "the lid is messy"],
+        )
+
+    def test_split_sentences_handles_abbreviations_acronyms_and_decimals(self):
+        self.assertEqual(
+            split_sentences("Dr. Smith said it works. I gave it 4.5 stars. The U.S. version is stronger."),
+            ["Dr. Smith said it works", "I gave it 4.5 stars", "The U.S. version is stronger"],
+        )
+
+    def test_split_sentences_splits_however_without_breaking_decimal_rating(self):
+        self.assertEqual(
+            split_sentences("I gave it 4.5 stars, however the price is high."),
+            ["I gave it 4.5 stars", "the price is high"],
+        )
 
 
 class ApifyMappingTest(unittest.TestCase):

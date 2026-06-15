@@ -401,6 +401,222 @@ def normalize_signals(
     return normalized
 
 
+_PROTECTED_PERIOD = "<prd>"
+_ABBREVIATIONS = {
+    "adm",
+    "ave",
+    "capt",
+    "co",
+    "col",
+    "corp",
+    "dr",
+    "e.g",
+    "etc",
+    "fig",
+    "gen",
+    "gov",
+    "hon",
+    "i.e",
+    "inc",
+    "jr",
+    "ltd",
+    "maj",
+    "mr",
+    "mrs",
+    "ms",
+    "no",
+    "prof",
+    "rep",
+    "rev",
+    "sen",
+    "sr",
+    "st",
+    "u.s",
+    "u.k",
+    "vs",
+}
+_ABBREVIATION_RE = re.compile(
+    rf"\b({'|'.join(re.escape(item) for item in sorted(_ABBREVIATIONS, key=len, reverse=True))})\.",
+    flags=re.IGNORECASE,
+)
+_ACRONYM_RE = re.compile(r"\b(?:[A-Za-z]\.){2,}")
+_CONTRAST_MARKER_RE = re.compile(r"\b(?:but|however|yet|though|whereas)\b", flags=re.IGNORECASE)
+_COORDINATING_MARKER_RE = re.compile(r"\band\b", flags=re.IGNORECASE)
+_CLAUSE_STARTERS = {
+    "a",
+    "an",
+    "he",
+    "i",
+    "it",
+    "its",
+    "my",
+    "our",
+    "she",
+    "that",
+    "the",
+    "their",
+    "there",
+    "these",
+    "they",
+    "this",
+    "those",
+    "we",
+    "you",
+}
+_FINITE_VERBS = {
+    "am",
+    "are",
+    "arrived",
+    "be",
+    "been",
+    "being",
+    "broke",
+    "can",
+    "caused",
+    "could",
+    "costs",
+    "did",
+    "didn't",
+    "do",
+    "does",
+    "doesn't",
+    "don't",
+    "feel",
+    "feels",
+    "felt",
+    "had",
+    "has",
+    "have",
+    "is",
+    "leaked",
+    "made",
+    "should",
+    "taste",
+    "tasted",
+    "tastes",
+    "was",
+    "were",
+    "will",
+    "work",
+    "worked",
+    "works",
+    "would",
+}
+
+
 def split_sentences(text: str) -> List[str]:
-    parts = re.split(r"(?<=[.!?])\s+|\s+(?:but|and|however)\s+", text.strip(), flags=re.IGNORECASE)
-    return [part.strip(" .") for part in parts if part.strip(" .")]
+    """Split review text into extraction units for aspect/sentiment analysis.
+
+    The splitter keeps normal coordinated phrases intact and only creates
+    smaller clauses at strong contrast markers where sentiment often flips.
+    """
+    normalized = re.sub(r"\s+", " ", text).strip()
+    if not normalized:
+        return []
+
+    protected = _protect_sentence_periods(normalized)
+    parts: List[str] = []
+    for sentence in _split_on_sentence_boundaries(protected):
+        for contrast_clause in _split_contrast_clauses(sentence):
+            parts.extend(_split_independent_coordinate_clauses(contrast_clause))
+
+    cleaned = [_clean_sentence_part(part) for part in parts]
+    return [part for part in cleaned if part]
+
+
+def _protect_sentence_periods(text: str) -> str:
+    text = re.sub(r"(?<=\d)\.(?=\d)", _PROTECTED_PERIOD, text)
+    text = _ACRONYM_RE.sub(lambda match: match.group(0).replace(".", _PROTECTED_PERIOD), text)
+    return _ABBREVIATION_RE.sub(lambda match: match.group(0)[:-1] + _PROTECTED_PERIOD, text)
+
+
+def _split_on_sentence_boundaries(text: str) -> List[str]:
+    parts: List[str] = []
+    start = 0
+    index = 0
+
+    while index < len(text):
+        if text[index] not in ".!?":
+            index += 1
+            continue
+
+        end = index + 1
+        while end < len(text) and text[end] in ".!?":
+            end += 1
+        while end < len(text) and text[end] in "\"')]}":
+            end += 1
+
+        if end == len(text) or text[end].isspace():
+            part = text[start:end].strip()
+            if part:
+                parts.append(part)
+            start = end
+            while start < len(text) and text[start].isspace():
+                start += 1
+            index = start
+            continue
+
+        index = end
+
+    tail = text[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _split_contrast_clauses(sentence: str) -> List[str]:
+    parts: List[str] = []
+    start = 0
+
+    for match in _CONTRAST_MARKER_RE.finditer(sentence):
+        left = sentence[start:match.start()].strip(" ,;:")
+        right = sentence[match.end():].strip(" ,;:")
+        if _word_count(left) < 2 or _word_count(right) < 2:
+            continue
+        parts.append(left)
+        start = match.end()
+
+    tail = sentence[start:].strip(" ,;:")
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _split_independent_coordinate_clauses(sentence: str) -> List[str]:
+    parts: List[str] = []
+    start = 0
+
+    for match in _COORDINATING_MARKER_RE.finditer(sentence):
+        left = sentence[start:match.start()].strip(" ,;:")
+        right = sentence[match.end():].strip(" ,;:")
+        if _word_count(left) < 2 or not _looks_like_independent_clause(right):
+            continue
+        parts.append(left)
+        start = match.end()
+
+    tail = sentence[start:].strip(" ,;:")
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _looks_like_independent_clause(text: str) -> bool:
+    tokens = [token.lower() for token in re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?|[0-9]+", text)]
+    if len(tokens) < 2:
+        return False
+
+    if tokens[0] in _CLAUSE_STARTERS and any(token in _FINITE_VERBS for token in tokens[1:6]):
+        return True
+
+    if len(tokens) >= 3 and tokens[1] in _FINITE_VERBS and tokens[1] not in {"are", "were"}:
+        return True
+
+    return False
+
+
+def _word_count(text: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9]+", text))
+
+
+def _clean_sentence_part(text: str) -> str:
+    return text.replace(_PROTECTED_PERIOD, ".").strip(" \t\r\n.,;:!?\"'()[]{}")
